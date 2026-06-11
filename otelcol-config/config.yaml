@@ -1,0 +1,61 @@
+# OpenTelemetry Collector config (see Dash0 guide)
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+exporters:
+  debug:
+    verbosity: detailed
+processors:
+  batch: {}
+  filter:
+    logs:
+      log_record:
+        - severity_number < SEVERITY_NUMBER_INFO
+  transform:
+    log_statements:
+      # Move trace context from attributes to the correct top-level fields
+      - context: log
+        statements:
+          - set(trace_id.string, attributes["trace_id"])
+          - set(span_id.string, attributes["span_id"])
+          - set(flags, Int(attributes["trace_flags"]))
+      # Delete the original, now redundant, trace context attributes
+      - context: log
+        statements:
+          - delete_key(attributes, "trace_id")
+          - delete_key(attributes, "span_id")
+          - delete_key(attributes, "trace_flags")
+      # Delete the duplicated resource attributes from the log record's attributes
+      - context: log
+        statements:
+          - delete_key(attributes, "k8s.pod.name")
+          - delete_key(attributes, "k8s.namespace.name")
+          - delete_key(attributes, "k8s.container.name")
+          - delete_key(attributes, "service.name")
+   memory_limiter:
+    # How often to check the collector's memory usage.
+    check_interval: 1s
+    # The hard memory limit in Mebibytes (MiB). If usage exceeds this,
+    # the collector will start rejecting new data.
+    limit_mib: 400
+    # A soft limit. When usage drops below this, the collector will
+    # start accepting data again.
+    spike_limit_mib: 100
+service:
+  pipelines:
+    # otelcol.yaml
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, filter, transform, batch]
+      exporters: [debug]
+
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp/jaeger]
+

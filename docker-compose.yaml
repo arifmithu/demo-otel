@@ -1,0 +1,48 @@
+# docker-compose.yml
+services:
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.129.1
+    container_name: otelcol
+    volumes:
+      - ./otelcol.yaml:/etc/otelcol-contrib/config.yaml
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.71.0
+    container_name: jaeger
+    ports:
+      - 16686:16686
+
+  otelgen-logs:
+    image: ghcr.io/krzko/otelgen:v0.5.2
+    container_name: otelgen-logs
+    command:
+      [
+        "--otel-exporter-otlp-endpoint",
+        "otelcol:4317",
+        "--insecure",
+        "logs",
+        "multi",
+      ]
+    depends_on:
+      - otelcol
+
+  otelgen-traces:
+    image: ghcr.io/krzko/otelgen:v0.5.2
+    container_name: otelgen-traces
+    command:
+      [
+        "--otel-exporter-otlp-endpoint",
+        "otelcol:4317",
+        "--insecure",
+        "--duration",
+        "86400",
+        "traces",
+        "multi",
+      ]
+    depends_on:
+      - otelcol
+
+networks:
+  otelnet:
+    driver: bridge
